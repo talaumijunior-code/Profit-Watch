@@ -1,53 +1,88 @@
-import { useState } from "react";
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowUpRight, Plus, Calendar, Filter, TrendingUp, DollarSign, Wallet, Minus } from "lucide-react";
-import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, Area, AreaChart, CartesianGrid } from "recharts";
-
-// Mock Data
-const incomeData = [
-  { month: "Jan", amount: 4500 },
-  { month: "Feb", amount: 5200 },
-  { month: "Mar", amount: 4800 },
-  { month: "Apr", amount: 6100 },
-  { month: "May", amount: 5900 },
-  { month: "Jun", amount: 7200 },
-];
-
-const recentTransactions = [
-  { id: 1, source: "Freelance Project", date: "2024-06-28", amount: 1200, category: "Contract", status: "Completed" },
-  { id: 2, source: "Salary", date: "2024-06-25", amount: 4500, category: "Employment", status: "Completed" },
-  { id: 3, source: "Stock Dividend", date: "2024-06-22", amount: 150, category: "Investment", status: "Pending" },
-  { id: 4, source: "Consulting", date: "2024-06-20", amount: 800, category: "Contract", status: "Completed" },
-  { id: 5, source: "E-book Sales", date: "2024-06-18", amount: 320, category: "Product", status: "Completed" },
-];
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArrowUpRight, Calendar, TrendingUp, DollarSign, Wallet, Minus } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useQuery } from "@tanstack/react-query";
+import { getIncomeTransactions } from "@/lib/api";
+import { AddIncomeDialog } from "@/components/AddIncomeDialog";
+import { format, subMonths, startOfMonth, endOfMonth } from "date-fns";
+import { useMemo } from "react";
 
 export default function Dashboard() {
-  const [period, setPeriod] = useState("6m");
+  const { data: transactions = [], isLoading } = useQuery({
+    queryKey: ["income-transactions"],
+    queryFn: getIncomeTransactions,
+  });
+
+  const stats = useMemo(() => {
+    const total = transactions.reduce((sum, tx) => sum + parseFloat(tx.amount), 0);
+    const activeStreams = new Set(transactions.map(tx => tx.category)).size;
+    
+    const now = new Date();
+    const sixMonthsAgo = subMonths(now, 6);
+    const recentTransactions = transactions.filter(tx => new Date(tx.date) >= sixMonthsAgo);
+    
+    const monthlyData: { [key: string]: number } = {};
+    for (let i = 5; i >= 0; i--) {
+      const monthDate = subMonths(now, i);
+      const monthKey = format(monthDate, "MMM");
+      monthlyData[monthKey] = 0;
+    }
+    
+    recentTransactions.forEach(tx => {
+      const monthKey = format(new Date(tx.date), "MMM");
+      if (monthKey in monthlyData) {
+        monthlyData[monthKey] += parseFloat(tx.amount);
+      }
+    });
+    
+    const incomeData = Object.entries(monthlyData).map(([month, amount]) => ({
+      month,
+      amount: Math.round(amount),
+    }));
+    
+    const monthlyAverage = total > 0 && transactions.length > 0 
+      ? total / Math.min(6, new Set(transactions.map(tx => format(new Date(tx.date), "yyyy-MM"))).size)
+      : 0;
+    
+    return {
+      total,
+      monthlyAverage,
+      activeStreams,
+      incomeData,
+      recentTransactions: transactions.slice(0, 5),
+    };
+  }, [transactions]);
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <div className="flex items-center justify-center h-64">
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
       <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
         
-        {/* Header Section */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Financial Overview</h1>
             <p className="text-muted-foreground mt-1">Track your income streams and financial health.</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" className="gap-2 shadow-sm hover:shadow-md transition-all border-destructive/20 hover:border-destructive/50 text-destructive hover:bg-destructive/5">
+            <Button variant="outline" className="gap-2 shadow-sm hover:shadow-md transition-all border-destructive/20 hover:border-destructive/50 text-destructive hover:bg-destructive/5" data-testid="button-withdraw">
               <Minus className="h-4 w-4" /> Withdraw
             </Button>
-            <Button className="gap-2 shadow-lg hover:shadow-xl transition-all">
-              <Plus className="h-4 w-4" /> Add Income
-            </Button>
+            <AddIncomeDialog />
           </div>
         </div>
 
-        {/* Stats Grid */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Card className="hover:shadow-md transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -55,9 +90,11 @@ export default function Dashboard() {
               <DollarSign className="h-4 w-4 text-primary" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">$33,700</div>
-              <p className="text-xs text-muted-foreground mt-1 flex items-center text-primary">
-                <ArrowUpRight className="h-3 w-3 mr-1" /> +12.5% from last month
+              <div className="text-2xl font-bold" data-testid="text-total-revenue">
+                ${stats.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                All-time earnings
               </p>
             </CardContent>
           </Card>
@@ -67,9 +104,11 @@ export default function Dashboard() {
               <TrendingUp className="h-4 w-4 text-blue-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">$5,616</div>
-              <p className="text-xs text-muted-foreground mt-1 flex items-center text-green-600">
-                 +4% from last year
+              <div className="text-2xl font-bold" data-testid="text-monthly-average">
+                ${stats.monthlyAverage.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Last 6 months
               </p>
             </CardContent>
           </Card>
@@ -79,27 +118,26 @@ export default function Dashboard() {
               <Wallet className="h-4 w-4 text-purple-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">4</div>
+              <div className="text-2xl font-bold" data-testid="text-active-streams">{stats.activeStreams}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Salary, Contract, Investments
+                Revenue categories
               </p>
             </CardContent>
           </Card>
           <Card className="hover:shadow-md transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Next Payout</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Transactions</CardTitle>
               <Calendar className="h-4 w-4 text-orange-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">July 1</div>
+              <div className="text-2xl font-bold" data-testid="text-transaction-count">{transactions.length}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Estimated $4,500
+                Total recorded
               </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Charts Section */}
         <div className="grid gap-4 md:grid-cols-7">
           <Card className="col-span-4 shadow-sm">
             <CardHeader>
@@ -119,7 +157,7 @@ export default function Dashboard() {
             <CardContent className="pl-2">
               <div className="h-[300px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={incomeData}>
+                  <AreaChart data={stats.incomeData}>
                     <defs>
                       <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
@@ -170,28 +208,37 @@ export default function Dashboard() {
               <CardDescription>Latest 5 transactions</CardDescription>
             </CardHeader>
             <CardContent>
-                <div className="space-y-6">
-                    {recentTransactions.map((tx) => (
-                        <div key={tx.id} className="flex items-center justify-between group">
-                            <div className="flex items-center gap-4">
-                                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
-                                    <DollarSign className="h-5 w-5" />
+                {stats.recentTransactions.length === 0 ? (
+                  <div className="text-center py-12">
+                    <p className="text-muted-foreground text-sm">No transactions yet</p>
+                    <p className="text-xs text-muted-foreground mt-1">Add your first income to get started</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-6">
+                        {stats.recentTransactions.map((tx) => (
+                            <div key={tx.id} className="flex items-center justify-between group" data-testid={`transaction-${tx.id}`}>
+                                <div className="flex items-center gap-4">
+                                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+                                        <DollarSign className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-medium leading-none">{tx.source}</p>
+                                        <p className="text-xs text-muted-foreground mt-1">{tx.category}</p>
+                                    </div>
                                 </div>
-                                <div>
-                                    <p className="text-sm font-medium leading-none">{tx.source}</p>
-                                    <p className="text-xs text-muted-foreground mt-1">{tx.category}</p>
+                                <div className="text-right">
+                                    <p className="text-sm font-bold text-foreground">+${parseFloat(tx.amount).toLocaleString()}</p>
+                                    <p className="text-xs text-muted-foreground mt-1">{format(new Date(tx.date), "MMM d, yyyy")}</p>
                                 </div>
                             </div>
-                            <div className="text-right">
-                                <p className="text-sm font-bold text-foreground">+${tx.amount.toLocaleString()}</p>
-                                <p className="text-xs text-muted-foreground mt-1">{tx.date}</p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                 <Button variant="outline" className="w-full mt-6" size="sm">
-                    View All Transactions
-                </Button>
+                        ))}
+                    </div>
+                    <Button variant="outline" className="w-full mt-6" size="sm" data-testid="button-view-all">
+                        View All Transactions
+                    </Button>
+                  </>
+                )}
             </CardContent>
           </Card>
         </div>

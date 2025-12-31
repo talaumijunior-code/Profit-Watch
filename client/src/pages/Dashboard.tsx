@@ -3,7 +3,7 @@ import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowUpRight, Plus, Calendar, Filter, TrendingUp, DollarSign, Wallet } from "lucide-react";
+import { ArrowUpRight, Plus, Calendar, Filter, TrendingUp, DollarSign, Wallet, Minus } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, Area, AreaChart, CartesianGrid } from "recharts";
 
 // Mock Data
@@ -37,9 +37,14 @@ export default function Dashboard() {
             <h1 className="text-3xl font-bold tracking-tight">Financial Overview</h1>
             <p className="text-muted-foreground mt-1">Track your income streams and financial health.</p>
           </div>
-          <Button className="gap-2 shadow-lg hover:shadow-xl transition-all">
-            <Plus className="h-4 w-4" /> Add Income
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" className="gap-2 shadow-sm hover:shadow-md transition-all border-destructive/20 hover:border-destructive/50 text-destructive hover:bg-destructive/5">
+              <Minus className="h-4 w-4" /> Withdraw
+            </Button>
+            <Button className="gap-2 shadow-lg hover:shadow-xl transition-all">
+              <Plus className="h-4 w-4" /> Add Income
+            </Button>
+          </div>
         </div>
 
         {/* Stats Grid */}
